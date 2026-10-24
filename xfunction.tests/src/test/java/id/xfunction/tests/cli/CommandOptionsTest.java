@@ -27,6 +27,8 @@ import id.xfunction.cli.CommandOptions.Config;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -61,6 +63,23 @@ public class CommandOptionsTest {
         assertEquals(true, props.isOptionTrue("b2"));
     }
 
+    @Test
+    public void test_aliases() {
+        // Test aliases: if aliases contains {"output": "o"},
+        // then both "-output val" and "-o val" will set the same option value.
+        var config = new Config().withAliases(Map.of("output", "o"));
+        var props = CommandOptions.collectOptions(config, new String[] {"-output", "myvalue"});
+        assertEquals("myvalue", props.getOption("output").orElse(null));
+
+        // Test that original option name still works
+        props = CommandOptions.collectOptions(config, new String[] {"-o", "myvalue2"});
+        assertEquals("myvalue2", props.getOption("output").orElse(null));
+        assertEquals("myvalue2", props.getOption("o").orElse(null));
+
+        // Test that missing alias returns empty
+        assertEquals(null, props.getOption("nonexistent").orElse(null));
+    }
+
     /** Test for reading option value from file */
     @Test
     public void test_getOption_fromFile() throws Exception {
@@ -71,6 +90,7 @@ public class CommandOptionsTest {
                 CommandOptions.collectOptions(
                         new Config().withFileOptionReading(), new String[] {"-k", "@" + tempFile});
         assertEquals("file_value", props.getOption("k").orElse(null));
+        assertEquals(Optional.empty(), props.getOption("foo"));
 
         Files.delete(tempFile);
     }

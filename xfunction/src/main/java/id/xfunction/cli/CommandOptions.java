@@ -50,6 +50,7 @@ public class CommandOptions {
         private boolean fileOptionEnabled;
         private String fileOptionPrefix = "@";
         private Supplier<Path> fileOptionRoot = () -> Path.of("");
+        private Map<String, String> aliases = Map.of();
 
         /**
          * Allows to support positional arguments which otherwise would cause exception. For example
@@ -95,6 +96,19 @@ public class CommandOptions {
          */
         public Config withFileOptionRoot(Supplier<Path> fileOptionRoot) {
             this.fileOptionRoot = fileOptionRoot;
+            return this;
+        }
+
+        /**
+         * Sets aliases for option names.
+         *
+         * <p>When an option is requested via {@link #getOption(String)}, if the option name is not
+         * found in the primary options, the aliases map is consulted to find a matching alias. This
+         * allows supporting alternative names for the same option. For example, if aliases contains
+         * {"output": "o"}, then both "-output val" and "-o val" will set the same option value.
+         */
+        public Config withAliases(Map<String, String> aliases) {
+            this.aliases = aliases;
             return this;
         }
     }
@@ -177,7 +191,7 @@ public class CommandOptions {
      * and show user usage information.
      */
     public String getRequiredOption(String optionName) throws ArgumentParsingException {
-        var val = options.getProperty(optionName);
+        var val = getProperty(optionName).orElse(null);
         if (val == null)
             throw new ArgumentParsingException(
                     "Command-line option \"-" + optionName + "\" is missing");
@@ -196,7 +210,7 @@ public class CommandOptions {
      *     present
      */
     public Optional<String> getOption(String optionName) {
-        return Optional.ofNullable(options.getProperty(optionName))
+        return getProperty(optionName)
                 .map(
                         value -> {
                             if (!isFileReference(value)) return value;
@@ -212,24 +226,22 @@ public class CommandOptions {
 
     /** Command line options options may be optional, use this method to obtain them. */
     public Optional<Integer> getOptionInt(String optionName) {
-        return Optional.ofNullable(options.getProperty(optionName)).map(Integer::parseInt);
+        return getProperty(optionName).map(Integer::parseInt);
     }
 
     /** Command line options options may be optional, use this method to obtain them. */
     public Optional<Double> getOptionDouble(String optionName) {
-        return Optional.ofNullable(options.getProperty(optionName)).map(Double::parseDouble);
+        return getProperty(optionName).map(Double::parseDouble);
     }
 
     /** Command line options options may be optional, use this method to obtain them. */
     public Optional<Duration> getOptionMillis(String optionName) {
-        return Optional.ofNullable(options.getProperty(optionName))
-                .map(Integer::parseInt)
-                .map(Duration::ofMillis);
+        return getProperty(optionName).map(Integer::parseInt).map(Duration::ofMillis);
     }
 
     /** Command line options options may be optional, use this method to obtain them. */
     public Optional<Path> getOptionPath(String optionName) {
-        return Optional.ofNullable(options.getProperty(optionName)).map(XPaths::resolveHome);
+        return getProperty(optionName).map(XPaths::resolveHome);
     }
 
     /**
@@ -243,7 +255,7 @@ public class CommandOptions {
      * </ol>
      */
     public List<String> getOptionList(String optionName) {
-        var option = options.getProperty(optionName);
+        var option = getProperty(optionName).orElse(null);
         if (option == null) return List.of();
         if (isFileReference(option)) {
             var filePath = extractFilePath(option);
@@ -322,6 +334,11 @@ public class CommandOptions {
         options.putAll(props);
     }
 
+    /** Add new options or replace existing. */
+    public void addOptions(Map<String, String> options) {
+        options.forEach(this::addOption);
+    }
+
     @Override
     public String toString() {
         return options.toString();
@@ -379,12 +396,14 @@ public class CommandOptions {
         options.forEach((k, v) -> action.accept((String) k, (String) v));
     }
 
+    /** Determines if a value is a file reference (starts with the file option prefix). */
     private boolean isFileReference(String value) {
         return config.fileOptionEnabled
                 && value != null
                 && value.startsWith(config.fileOptionPrefix);
     }
 
+    /** Extracts the file path from a value that starts with the file option prefix. */
     private Path extractFilePath(String value) {
         String pathStr = value.substring(config.fileOptionPrefix.length());
         Path path = XPaths.resolveHome(pathStr);
@@ -392,5 +411,17 @@ public class CommandOptions {
             return config.fileOptionRoot.get().resolve(path);
         }
         return path;
+    }
+
+    /**
+     * Gets the property value for the given option name, checking both the primary options and
+     * aliases.
+     */
+    private Optional<String> getProperty(String optionName) {
+        return Optional.ofNullable(options.getProperty(optionName))
+                .or(
+                        () ->
+                                Optional.ofNullable(config.aliases.get(optionName))
+                                        .map(options::getProperty));
     }
 }
