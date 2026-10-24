@@ -24,6 +24,7 @@ import id.xfunction.function.Unchecked;
 import id.xfunction.text.Substitutor;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -138,12 +139,18 @@ public class XProcess {
         consumeStdout();
         executor.execute(
                 () -> {
-                    if (ignore) {
-                        stdout.forEach(consumer);
-                    } else {
-                        stdoutAsString = Optional.of(stdout.peek(consumer).collect(joining("\n")));
+                    try {
+                        if (ignore) {
+                            stdout.forEach(consumer);
+                        } else {
+                            stdoutAsString =
+                                    Optional.of(stdout.peek(consumer).collect(joining("\n")));
+                        }
+                    } catch (UncheckedIOException e) {
+                        if (!executor.isShutdown()) throw e;
+                    } finally {
+                        stdoutSemaphore.release();
                     }
-                    stdoutSemaphore.release();
                 });
         return this;
     }
@@ -204,12 +211,18 @@ public class XProcess {
         consumeStderr();
         executor.execute(
                 () -> {
-                    if (ignore) {
-                        stderr.forEach(consumer);
-                    } else {
-                        stderrAsString = Optional.of(stderr.peek(consumer).collect(joining("\n")));
+                    try {
+                        if (ignore) {
+                            stderr.forEach(consumer);
+                        } else {
+                            stderrAsString =
+                                    Optional.of(stderr.peek(consumer).collect(joining("\n")));
+                        }
+                    } catch (UncheckedIOException e) {
+                        if (!executor.isShutdown()) throw e;
+                    } finally {
+                        stderrSemaphore.release();
                     }
-                    stderrSemaphore.release();
                 });
         return this;
     }
@@ -300,6 +313,7 @@ public class XProcess {
      * method destroys all children processes including parent one.
      */
     public void destroyAllForcibly() {
+        executor.shutdown();
         process.descendants().forEach(ProcessHandle::destroyForcibly);
         process.destroyForcibly();
         try {
