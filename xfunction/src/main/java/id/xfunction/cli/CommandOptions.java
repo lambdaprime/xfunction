@@ -17,10 +17,12 @@
  */
 package id.xfunction.cli;
 
+import id.xfunction.Preconditions;
+import id.xfunction.function.Unchecked;
 import id.xfunction.nio.file.XPaths;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -119,17 +121,18 @@ public class CommandOptions {
     /**
      * @see #fromArgs(String[]) for creating {@link CommandOptions} from main(String[] args)
      */
-    public CommandOptions(Properties options) {
+    private CommandOptions(Properties options) {
         this(options, new Config());
     }
 
-    public CommandOptions(Properties options, Config config) {
+    private CommandOptions(Properties options, Config config) {
         this.options = options;
         this.config = config;
     }
 
     /**
-     * Collect command options from list of arguments. Can be used with main(String[] args)
+     * Collect command options from array of arguments. Can be used to collect options from "args"
+     * which is used inside "main(String[] args)".
      *
      * <p>Each option may have zero or one argument.
      *
@@ -181,6 +184,41 @@ public class CommandOptions {
     /** Similar to {@link #fromArgs(String[])} except uses default {@link Config} settings */
     public static CommandOptions fromArgs(String[] args) throws ArgumentParsingException {
         return fromArgs(new Config(), args);
+    }
+
+    /**
+     * Collect command options from a {@code .properties} file specified by a {@link Path}.
+     *
+     * @param propertiesPath the path to a {@code .properties} file to be loaded
+     */
+    public static CommandOptions fromProperties(Path propertiesPath) throws UncheckedIOException {
+        try {
+            return fromProperties(Files.readString(propertiesPath));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Collect command options from a properties string.
+     *
+     * @param properties string of Java {@code .properties}
+     */
+    public static CommandOptions fromProperties(String properties) throws UncheckedIOException {
+        Properties props = new Properties();
+        try {
+            props.load(new StringReader(properties));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new CommandOptions(props);
+    }
+
+    public static CommandOptions fromPairs(Config config, String... pairs) {
+        Preconditions.isTrue(pairs.length % 2 == 0, "pair mismatch");
+        var res = new CommandOptions(new Properties(), config);
+        for (int i = 0; i < pairs.length; i += 2) res.addOption(pairs[i], pairs[i + 1]);
+        return res;
     }
 
     /**
@@ -323,58 +361,41 @@ public class CommandOptions {
         options.put(name, value);
     }
 
-    /**
-     * Add new options or replace existing.
-     *
-     * @throws IOException
-     */
-    public void addOptions(String properties) throws IOException {
-        Properties props = new Properties();
-        props.load(new StringReader(properties));
-        options.putAll(props);
-    }
-
     /** Add new options or replace existing. */
     public void addOptions(Map<String, String> options) {
         options.forEach(this::addOption);
     }
 
-    @Override
-    public String toString() {
-        return options.toString();
+    /** Add new options and does not replace existing. */
+    public void mergeFromProperties(String properties) throws UncheckedIOException {
+        Properties props = fromProperties(properties).options;
+        props.entrySet().stream()
+                .filter(entry -> !options.containsKey(entry.getKey()))
+                .forEach(entry -> options.put(entry.getKey(), entry.getValue()));
     }
 
     /**
-     * Load additional properties from a file whose name is supplied by the {@code
+     * Add new options and does not replace existing.
+     *
+     * <p>Load additional properties from a file whose name is supplied by the {@code
      * propertyFileOption} option and merges them into the current {@link CommandOptions} instance.
      *
      * <p>The option named {@code propertyFileOption} must be present in the command‑line arguments
-     * and its value should be a path to a Java {@code .properties} file. If the option is missing
-     * or the file cannot be read, a {@link RuntimeException} is thrown.
-     *
-     * <p>When the file is successfully loaded, every key/value pair found in it is added to the
-     * internal {@code Properties} object of this {@code CommandOptions}. Existing properties are
-     * overwritten by the new values.
+     * and its value should be a path to a Java {@code .properties} file.
      *
      * @param propertyFileOption the name of the option whose value is the path to a {@code
      *     .properties} file to be loaded
-     * @throws IllegalArgumentException if {@code propertyFileOption} is {@code null} or empty
-     * @throws RuntimeException if the specified file cannot be opened or an I/O error occurs while
-     *     loading it
      */
-    public void populateFromFile(String propertyFileOption) {
+    public void merge(String propertyFileOption) throws UncheckedIOException {
         getOption(propertyFileOption)
-                .ifPresent(
-                        propertyFile -> {
-                            var props = new Properties();
-                            try (var in = new FileInputStream(propertyFile)) {
-                                props.load(in);
-                            } catch (IOException e) {
-                                throw new RuntimeException(
-                                        "Failed to load property file: " + propertyFile, e);
-                            }
-                            options.putAll(props);
-                        });
+                .map(Path::of)
+                .map(Unchecked.wrapApply(Files::readString))
+                .ifPresent(this::mergeFromProperties);
+    }
+
+    @Override
+    public String toString() {
+        return options.toString();
     }
 
     /**

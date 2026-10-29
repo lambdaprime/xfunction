@@ -29,7 +29,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -119,13 +118,13 @@ public class CommandOptionsTest {
             config.withFileOptionReading();
         }
 
-        var options = new Properties();
-        options.setProperty(
-                "optionName",
-                enabled && optionValue.startsWith(prefix)
-                        ? prefix + filePath.toString()
-                        : optionValue);
-        var commandOptions = new CommandOptions(options, config);
+        var commandOptions =
+                CommandOptions.fromPairs(
+                        config,
+                        "optionName",
+                        enabled && optionValue.startsWith(prefix)
+                                ? prefix + filePath.toString()
+                                : optionValue);
 
         var actual = commandOptions.getOption("optionName");
         if (expectedValue.equals("file content")) {
@@ -146,9 +145,7 @@ public class CommandOptionsTest {
 
         // Test with relative path resolved against root
         var config = new Config().withFileOptionReading().withFileOptionRoot(() -> tempDir);
-        var options = new Properties();
-        options.setProperty("optionName", "@subdir/test.txt"); // relative path
-        var commandOptions = new CommandOptions(options, config);
+        var commandOptions = CommandOptions.fromPairs(config, "optionName", "@subdir/test.txt");
 
         var result = commandOptions.getOption("optionName");
         assertTrue(result.isPresent());
@@ -165,9 +162,7 @@ public class CommandOptionsTest {
                 new Config()
                         .withFileOptionReading()
                         .withFileOptionRoot(() -> Path.of("/nonexistent"));
-        var options = new Properties();
-        options.setProperty("optionName", "@" + tempFile);
-        var commandOptions = new CommandOptions(options, config);
+        var commandOptions = CommandOptions.fromPairs(config, "optionName", "@" + tempFile);
 
         var result = commandOptions.getOption("optionName");
         assertTrue(result.isPresent());
