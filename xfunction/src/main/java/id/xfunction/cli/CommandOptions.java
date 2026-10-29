@@ -115,18 +115,17 @@ public class CommandOptions {
         }
     }
 
-    private Properties options;
+    private LinkedHashMap<String, String> options = new LinkedHashMap<>();
     private Config config;
 
     /**
      * @see #fromArgs(String[]) for creating {@link CommandOptions} from main(String[] args)
      */
-    private CommandOptions(Properties options) {
-        this(options, new Config());
+    private CommandOptions() {
+        this(new Config());
     }
 
-    private CommandOptions(Properties options, Config config) {
-        this.options = options;
+    private CommandOptions(Config config) {
         this.config = config;
     }
 
@@ -146,7 +145,7 @@ public class CommandOptions {
      */
     public static CommandOptions fromArgs(Config config, String[] args)
             throws ArgumentParsingException {
-        Properties props = new Properties();
+        var props = new CommandOptions(config);
         String curOption = null;
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
@@ -154,10 +153,10 @@ public class CommandOptions {
                 String option = curOption;
                 curOption = null;
                 if (!arg.startsWith("-")) {
-                    props.put(option, arg);
+                    props.addOption(option, arg);
                     continue;
                 }
-                props.put(option, "");
+                props.addOption(option, "");
             }
             if (!arg.startsWith("-")) {
                 if (config.ignoreParsingExceptions) continue;
@@ -173,12 +172,12 @@ public class CommandOptions {
                 curOption = arg;
                 continue;
             }
-            props.put(arg.subSequence(0, pos), arg.substring(pos + 1));
+            props.addOption(arg.substring(0, pos), arg.substring(pos + 1));
         }
         if (curOption != null) {
-            props.put(curOption, "");
+            props.addOption(curOption, "");
         }
-        return new CommandOptions(props, config);
+        return props;
     }
 
     /** Similar to {@link #fromArgs(String[])} except uses default {@link Config} settings */
@@ -205,18 +204,32 @@ public class CommandOptions {
      * @param properties string of Java {@code .properties}
      */
     public static CommandOptions fromProperties(String properties) throws UncheckedIOException {
-        Properties props = new Properties();
+        var options = new CommandOptions();
+        Properties props =
+                new Properties() {
+                    @Override
+                    public synchronized Object setProperty(String key, String value) {
+                        options.addOption(key, value);
+                        return super.setProperty(key, value);
+                    }
+
+                    @Override
+                    public synchronized Object put(Object key, Object value) {
+                        options.addOption((String) key, (String) value);
+                        return super.put(key, value);
+                    }
+                };
         try {
             props.load(new StringReader(properties));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return new CommandOptions(props);
+        return options;
     }
 
     public static CommandOptions fromPairs(Config config, String... pairs) {
         Preconditions.isTrue(pairs.length % 2 == 0, "pair mismatch");
-        var res = new CommandOptions(new Properties(), config);
+        var res = new CommandOptions(config);
         for (int i = 0; i < pairs.length; i += 2) res.addOption(pairs[i], pairs[i + 1]);
         return res;
     }
@@ -321,10 +334,10 @@ public class CommandOptions {
      */
     public Map<String, String> getOptionMap(String optionName, boolean isRequired) {
         var map = new LinkedHashMap<String, String>();
-        for (Entry<Object, Object> pair : options.entrySet()) {
-            String key = (String) pair.getKey();
+        for (Entry<String, String> pair : options.entrySet()) {
+            String key = pair.getKey();
             if (!key.startsWith(optionName)) continue;
-            String value = (String) pair.getValue();
+            String value = pair.getValue();
             map.put(key.substring(optionName.length()), value);
         }
         return map;
@@ -358,7 +371,13 @@ public class CommandOptions {
 
     /** Add new option or replace existing */
     public void addOption(String name, String value) {
-        options.put(name, value);
+        var actualName = config.aliases.get(name);
+        if (actualName != null) {
+            options.remove(name);
+        } else {
+            actualName = name;
+        }
+        options.put(actualName, value);
     }
 
     /** Add new options or replace existing. */
@@ -366,12 +385,20 @@ public class CommandOptions {
         options.forEach(this::addOption);
     }
 
-    /** Add new options and does not replace existing. */
+    /** Add new options and do not replace existing. */
     public void mergeFromProperties(String properties) throws UncheckedIOException {
-        Properties props = fromProperties(properties).options;
-        props.entrySet().stream()
+        fromProperties(properties).options.entrySet().stream()
                 .filter(entry -> !options.containsKey(entry.getKey()))
                 .forEach(entry -> options.put(entry.getKey(), entry.getValue()));
+    }
+
+    /** Add new options and do not replace existing. */
+    public void merge(Path propertiesFile) throws UncheckedIOException {
+        try {
+            mergeFromProperties(Files.readString(propertiesFile));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**
@@ -414,7 +441,7 @@ public class CommandOptions {
      * @throws NullPointerException if the specified action is null
      */
     public void forEach(BiConsumer<String, String> action) {
-        options.forEach((k, v) -> action.accept((String) k, (String) v));
+        options.forEach((k, v) -> action.accept(k, v));
     }
 
     /** Determines if a value is a file reference (starts with the file option prefix). */
@@ -439,10 +466,7 @@ public class CommandOptions {
      * aliases.
      */
     private Optional<String> getProperty(String optionName) {
-        return Optional.ofNullable(options.getProperty(optionName))
-                .or(
-                        () ->
-                                Optional.ofNullable(config.aliases.get(optionName))
-                                        .map(options::getProperty));
+        return Optional.ofNullable(options.get(optionName))
+                .or(() -> Optional.ofNullable(config.aliases.get(optionName)).map(options::get));
     }
 }

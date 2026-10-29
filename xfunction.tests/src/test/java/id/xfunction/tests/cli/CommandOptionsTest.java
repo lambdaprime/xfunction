@@ -44,7 +44,7 @@ public class CommandOptionsTest {
                         CommandOptions.fromArgs(
                                 new String[] {"-k", "value", "arg1", "arg2", "arg3"}));
         assertEquals(
-                "{arg3=, k=value}",
+                "{k=value, arg3=}",
                 CommandOptions.fromArgs(
                                 new Config().withIgnoreParsingExceptions(),
                                 new String[] {"-k", "value", "arg1", "arg2", "-arg3"})
@@ -57,7 +57,7 @@ public class CommandOptionsTest {
         props =
                 CommandOptions.fromArgs(
                         new String[] {"-k1=value", "--k2==arg2", "-k3=", "-b1", "true", "-b2"});
-        assertEquals("{b2=, k1=value, k2==arg2, k3=, b1=true}", props.toString());
+        assertEquals("{k1=value, k2==arg2, k3=, b1=true, b2=}", props.toString());
         assertEquals(true, props.isOptionTrue("b1"));
         assertEquals(true, props.isOptionTrue("b2"));
     }
@@ -77,6 +77,14 @@ public class CommandOptionsTest {
 
         // Test that missing alias returns empty
         assertEquals(null, props.getOption("nonexistent").orElse(null));
+
+        // Test that next option overwrites previous even for aliases
+        props = CommandOptions.fromArgs(config, new String[] {"-output", "-o", "myvalue2"});
+        assertEquals("myvalue2", props.getOption("output").orElse(null));
+        assertEquals("myvalue2", props.getOption("o").orElse(null));
+        props = CommandOptions.fromArgs(config, new String[] {"-o", "myvalue2", "-output"});
+        assertEquals("", props.getOption("output").orElse(null));
+        assertEquals("", props.getOption("o").orElse(null));
     }
 
     /** Test for reading option value from file */
