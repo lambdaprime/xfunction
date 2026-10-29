@@ -117,7 +117,7 @@ public class CommandOptions {
     private Config config;
 
     /**
-     * @see #collectOptions(String[]) for creating {@link CommandOptions} from main(String[] args)
+     * @see #fromArgs(String[]) for creating {@link CommandOptions} from main(String[] args)
      */
     public CommandOptions(Properties options) {
         this(options, new Config());
@@ -141,7 +141,7 @@ public class CommandOptions {
      *
      * <p>When options are collected then leading "-" is removed.
      */
-    public static CommandOptions collectOptions(Config config, String[] args)
+    public static CommandOptions fromArgs(Config config, String[] args)
             throws ArgumentParsingException {
         Properties props = new Properties();
         String curOption = null;
@@ -178,9 +178,9 @@ public class CommandOptions {
         return new CommandOptions(props, config);
     }
 
-    /** Similar to {@link #collectOptions(String[])} except uses default {@link Config} settings */
-    public static CommandOptions collectOptions(String[] args) throws ArgumentParsingException {
-        return collectOptions(new Config(), args);
+    /** Similar to {@link #fromArgs(String[])} except uses default {@link Config} settings */
+    public static CommandOptions fromArgs(String[] args) throws ArgumentParsingException {
+        return fromArgs(new Config(), args);
     }
 
     /**

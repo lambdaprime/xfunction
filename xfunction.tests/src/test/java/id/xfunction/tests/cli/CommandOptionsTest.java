@@ -42,21 +42,21 @@ public class CommandOptionsTest {
         assertThrows(
                 ArgumentParsingException.class,
                 () ->
-                        CommandOptions.collectOptions(
+                        CommandOptions.fromArgs(
                                 new String[] {"-k", "value", "arg1", "arg2", "arg3"}));
         assertEquals(
                 "{arg3=, k=value}",
-                CommandOptions.collectOptions(
+                CommandOptions.fromArgs(
                                 new Config().withIgnoreParsingExceptions(),
                                 new String[] {"-k", "value", "arg1", "arg2", "-arg3"})
                         .toString());
 
         CommandOptions props =
-                CommandOptions.collectOptions(new String[] {"-k1", "value", "--k2", "arg2", "-k3"});
+                CommandOptions.fromArgs(new String[] {"-k1", "value", "--k2", "arg2", "-k3"});
         assertEquals("{k1=value, k2=arg2, k3=}", props.toString());
 
         props =
-                CommandOptions.collectOptions(
+                CommandOptions.fromArgs(
                         new String[] {"-k1=value", "--k2==arg2", "-k3=", "-b1", "true", "-b2"});
         assertEquals("{b2=, k1=value, k2==arg2, k3=, b1=true}", props.toString());
         assertEquals(true, props.isOptionTrue("b1"));
@@ -68,11 +68,11 @@ public class CommandOptionsTest {
         // Test aliases: if aliases contains {"output": "o"},
         // then both "-output val" and "-o val" will set the same option value.
         var config = new Config().withAliases(Map.of("output", "o"));
-        var props = CommandOptions.collectOptions(config, new String[] {"-output", "myvalue"});
+        var props = CommandOptions.fromArgs(config, new String[] {"-output", "myvalue"});
         assertEquals("myvalue", props.getOption("output").orElse(null));
 
         // Test that original option name still works
-        props = CommandOptions.collectOptions(config, new String[] {"-o", "myvalue2"});
+        props = CommandOptions.fromArgs(config, new String[] {"-o", "myvalue2"});
         assertEquals("myvalue2", props.getOption("output").orElse(null));
         assertEquals("myvalue2", props.getOption("o").orElse(null));
 
@@ -87,7 +87,7 @@ public class CommandOptionsTest {
         Files.writeString(tempFile, "file_value");
 
         var props =
-                CommandOptions.collectOptions(
+                CommandOptions.fromArgs(
                         new Config().withFileOptionReading(), new String[] {"-k", "@" + tempFile});
         assertEquals("file_value", props.getOption("k").orElse(null));
         assertEquals(Optional.empty(), props.getOption("foo"));
