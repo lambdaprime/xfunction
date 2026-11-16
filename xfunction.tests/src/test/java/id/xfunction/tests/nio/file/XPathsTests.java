@@ -26,6 +26,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 public class XPathsTests {
 
@@ -52,5 +54,28 @@ public class XPathsTests {
         assertEquals(
                 "a.png-cropped",
                 XPaths.appendToFullFileName(Paths.get("a.png"), "-cropped").toString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "/tmp/a/b/c.txt, /tmp/x/y/z.txt, 0",
+        "/tmp/a/b/c.txt, /tmp/x/y/c.txt, 1",
+        "/tmp/a/b/c/d.txt, /tmp/x/y/c/d.txt, 2",
+        "/tmp/a/b/c.txt, /tmp/x/y/z/b/c.txt, 2",
+        "/tmp/a/b/c.txt, /tmp/a/b/c.txt, 4",
+        "/, /, 0",
+        " , , 0",
+        "/a/b/c/d.txt, /x/y/z/d.txt, 1",
+        "/tmp/a/b/c, /tmp/x/y/b/c, 2",
+        "a.txt, b.txt, 0",
+        "a.txt, a.txt, 1",
+        "/tmp/file.txt, /tmp/other.txt, 0",
+        "/tmp/folder1, /tmp/folder2, 0"
+    })
+    public void test_getCommonPostfixLength(String path1, String path2, int expected) {
+        assertEquals(
+                expected,
+                XPaths.getCommonPostfixLength(
+                        Path.of(path1 == null ? "" : path1), Path.of(path2 == null ? "" : path2)));
     }
 }

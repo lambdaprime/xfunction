@@ -19,6 +19,7 @@ package id.xfunction.nio.file;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -86,5 +87,23 @@ public class XPaths {
 
     public static Path resolveHome(Path path) {
         return resolveHome(path.toString());
+    }
+
+    /**
+     * Computes the length of the longest common postfix between two paths.
+     *
+     * @return the length of the common postfix
+     */
+    public static int getCommonPostfixLength(Path path1, Path path2) {
+        if (path1.toString().isBlank()) return 0;
+        int i = path1.getNameCount() - 1;
+        int j = path2.getNameCount() - 1;
+        int common = 0;
+        while (i >= 0 && j >= 0 && Objects.equals(path1.getName(i), path2.getName(j))) {
+            i--;
+            j--;
+            common++;
+        }
+        return common;
     }
 }
