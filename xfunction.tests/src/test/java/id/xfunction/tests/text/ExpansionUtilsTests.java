@@ -18,31 +18,29 @@
 package id.xfunction.tests.text;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import id.xfunction.text.TextUtils;
+import id.xfunction.text.ExpansionUtils;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
  * @author lambdaprime intid@protonmail.com
  */
-public class TextUtilsTests {
+public class ExpansionUtilsTests {
     @Test
     void testResolveAll() {
         // Test with environment variables
-        var data =
-                Map.of(
-                        "key1",
-                        "hi-${env:USER}",
-                        "key2",
-                        "path-$(echo test)",
-                        "key3",
-                        "happy-${env:RAND_UNDEFINED}");
+        var data = Map.of("key1", "hi-${env:USER}", "key2", "path-$(echo test)");
 
-        var resolvedData = new TextUtils().expand(data, true, true);
+        var utils = new ExpansionUtils();
+        var resolvedData = utils.expand(data, true, true);
 
         assertEquals("hi-" + System.getenv("USER"), resolvedData.get("key1"));
         assertEquals("path-test", resolvedData.get("key2"));
-        assertEquals("happy-null", resolvedData.get("key3"));
+
+        assertThrows(
+                RuntimeException.class,
+                () -> utils.expand("happy-${env:RAND_UNDEFINED}", true, true));
     }
 }
