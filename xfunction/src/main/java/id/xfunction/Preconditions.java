@@ -26,7 +26,6 @@ import java.util.Objects;
  * @author lambdaprime intid@protonmail.com
  */
 public class Preconditions {
-
     /**
      * Preconditional check for null objects.
      *
@@ -255,6 +254,61 @@ public class Preconditions {
             throws PreconditionException {
         if (!Objects.equals(expected, actual))
             throw new PreconditionException(format(token, msg, param), expected, actual);
+    }
+
+    /**
+     * Preconditional check for not equality.
+     *
+     * @throws PreconditionException if two values are equal
+     */
+    public static <T> void notEquals(T expected, T actual) throws PreconditionException {
+        isFalse(
+                Objects.equals(expected, actual),
+                "expected not to be equal: %s != %s",
+                expected,
+                actual);
+    }
+
+    /**
+     * Preconditional check for not equality with custom additional message
+     *
+     * @throws PreconditionException if two values are equal
+     */
+    public static <T> void notEquals(T expected, T actual, String msg)
+            throws PreconditionException {
+        notEquals(expected, actual, null, msg);
+    }
+
+    /**
+     * @param token helps to establish not only stack trace but the object for which precondition
+     *     failed
+     * @see #notEquals(Object, Object, String)
+     */
+    public static <T> void notEquals(T expected, T actual, TracingToken token, String msg)
+            throws PreconditionException {
+        if (Objects.equals(expected, actual)) throw new PreconditionException(format(token, msg));
+    }
+
+    /**
+     * Preconditional check for not equality with custom additional message
+     *
+     * @throws PreconditionException if two values are equal
+     */
+    public static <T> void notEquals(T expected, T actual, String msg, Object... param)
+            throws PreconditionException {
+        notEquals(expected, actual, null, msg, param);
+    }
+
+    /**
+     * @param token helps to establish not only stack trace but the object for which precondition
+     *     failed
+     * @see #notEquals(Object, Object, String)
+     */
+    public static <T> void notEquals(
+            T expected, T actual, TracingToken token, String msg, Object... param)
+            throws PreconditionException {
+        if (!Objects.equals(expected, actual))
+            throw new PreconditionException(format(token, msg, param));
     }
 
     /**
