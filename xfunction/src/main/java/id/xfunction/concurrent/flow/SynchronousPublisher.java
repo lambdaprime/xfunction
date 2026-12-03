@@ -38,7 +38,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * </ul>
  *
  * <p>This publisher will never loose any item as it will block indefinitely until at least one
- * subscriber requests and receives it. Delivery of item to other subscribers which did not request
+ * subscriber requests and receives it except when publisher receives {@link #close()} (then {@link
+ * RejectedItemException} is thrown). Delivery of item to other subscribers which did not request
  * next item during the publish call is not guaranteed (may be considered lost).
  *
  * @author lambdaprime intid@protonmail.com
@@ -95,6 +96,8 @@ public class SynchronousPublisher<T> implements Flow.Publisher<T>, AutoCloseable
      *   <li>{@link #closeExceptionally(Throwable)} is called OR
      *   <li>one of the {@link Subscriber} requested an item
      * </ul>
+     *
+     * @throws RejectedItemException if item was not submitted due to {@link #close()}
      */
     public synchronized void submit(T item) {
         Preconditions.isTrue(!isClosed, "Already closed");
@@ -128,6 +131,7 @@ public class SynchronousPublisher<T> implements Flow.Publisher<T>, AutoCloseable
                 submitSemaphore.release();
             }
         }
+        if (isClosed && !wasSubmittedAtLeastOnce) throw new RejectedItemException(item);
     }
 
     /**
